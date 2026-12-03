@@ -98,21 +98,25 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
     if (!isSupported || !window.speechSynthesis) return;
 
     const pickVoice = () => {
-      const voices = window.speechSynthesis.getVoices?.() || [];
-      if (!voices.length) return;
-      const preferred =
-        voices.find(
-          (v) =>
-            v.lang.toLowerCase() === 'it-it' &&
-            /google|alice|luca|elsa|federica|paola/i.test(v.name)
-        ) ||
-        voices.find((v) => v.lang.toLowerCase() === 'it-it') ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('it')) ||
-        null;
+      try {
+        const voices = window.speechSynthesis.getVoices?.() || [];
+        if (!voices.length) return;
+        const preferred =
+          voices.find(
+            (v) =>
+              v.lang.toLowerCase() === 'it-it' &&
+              /google|alice|luca|elsa|federica|paola/i.test(v.name)
+          ) ||
+          voices.find((v) => v.lang.toLowerCase() === 'it-it') ||
+          voices.find((v) => v.lang.toLowerCase().startsWith('it')) ||
+          null;
 
-      italianVoiceRef.current = preferred;
-      if (preferred) {
-        setVoiceName(preferred.name);
+        italianVoiceRef.current = preferred;
+        if (preferred) {
+          setVoiceName(preferred.name);
+        }
+      } catch {
+        // Ignore restricted speechSynthesis environments
       }
     };
 
@@ -129,7 +133,11 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
   const stopInternal = useCallback(() => {
     playbackTokenRef.current += 1;
     if (isSupported) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speechSynthesis restriction errors
+      }
     }
   }, [isSupported]);
 
@@ -187,7 +195,11 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
           setStato('paused');
         };
 
-        window.speechSynthesis.speak(utterance);
+        try {
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          setStato('unsupported');
+        }
       };
 
       speakNext(safeIndex);
@@ -233,7 +245,11 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
   const pause = useCallback(() => {
     if (!isSupported) return;
     playbackTokenRef.current += 1;
-    window.speechSynthesis.cancel();
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
     setStato('paused');
   }, [isSupported]);
 
