@@ -1,0 +1,6 @@
+{
+  "name": "Pompei AudioGuida",
+  "description": "Audioguida interattiva mobile-first per il Parco Archeologico di Pompei basata sui numeri delle tappe e sintesi vocale italiana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
