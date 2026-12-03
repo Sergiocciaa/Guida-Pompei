@@ -68,7 +68,10 @@ export function buildSpeechSegments(tappa: TappaGuida | null): FraseTappa[] {
   return segments;
 }
 
-export function useSpeechGuide(tappa: TappaGuida | null) {
+export function useSpeechGuide(
+  tappa: TappaGuida | null,
+  options?: { onStopStarted?: (numero: number) => void }
+) {
   const isSupported =
     typeof window !== 'undefined' &&
     Boolean(window.speechSynthesis) &&
@@ -88,6 +91,11 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
   const velocitaRef = useRef<VelocitaLettura>(1.0);
   const statoRef = useRef<StatoAudio>(stato);
   const lastStartedNumeroRef = useRef<number | null>(null);
+  const onStopStartedRef = useRef(options?.onStopStarted);
+
+  useEffect(() => {
+    onStopStartedRef.current = options?.onStopStarted;
+  }, [options?.onStopStarted]);
 
   useEffect(() => {
     statoRef.current = stato;
@@ -228,6 +236,7 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
     (targetTappa: TappaGuida) => {
       const targetSegments = buildSpeechSegments(targetTappa);
       lastStartedNumeroRef.current = targetTappa.numero;
+      onStopStartedRef.current?.(targetTappa.numero);
       speakSegments(targetSegments, 0, velocitaRef.current);
     },
     [speakSegments]
@@ -235,12 +244,15 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
 
   const play = useCallback(() => {
     if (!isSupported || segments.length === 0) return;
+    if (tappa) {
+      onStopStartedRef.current?.(tappa.numero);
+    }
     if (statoRef.current === 'paused') {
       speakSegments(segments, currentIndexRef.current, velocitaRef.current);
       return;
     }
     speakSegments(segments, 0, velocitaRef.current);
-  }, [isSupported, segments, speakSegments]);
+  }, [isSupported, segments, speakSegments, tappa]);
 
   const pause = useCallback(() => {
     if (!isSupported) return;
@@ -272,9 +284,56 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
   const jumpToSegment = useCallback(
     (index: number) => {
       if (!isSupported || segments.length === 0) return;
-      speakSegments(segments, index, velocitaRef.current);
+      const safeIdx = Math.max(0, Math.min(index, segments.length - 1));
+      if (tappa) onStopStartedRef.current?.(tappa.numero);
+      speakSegments(segments, safeIdx, velocitaRef.current);
     },
-    [isSupported, segments, speakSegments]
+    [isSupported, segments, speakSegments, tappa]
+  );
+
+  const skipSeconds = useCallback(
+    (deltaSeconds: number) => {
+      if (segments.length === 0) return;
+      const charsPerSecond = 13 * velocitaRef.current;
+      let currentOffset = 0;
+      for (let i = 0; i < currentIndexRef.current && i < segments.length; i++) {
+        currentOffset += segments[i].testoParlato.length;
+      }
+      const targetCharOffset = Math.max(
+        0,
+        currentOffset + Math.round(deltaSeconds * charsPerSecond)
+      );
+
+      let acc = 0;
+      let targetIdx = segments.length - 1;
+      for (let i = 0; i < segments.length; i++) {
+        const len = segments[i].testoParlato.length;
+        if (acc + len >= targetCharOffset) {
+          targetIdx = i;
+          break;
+        }
+        acc += len;
+      }
+
+      // Ensure at least 1 segment step when skipping forward/back
+      if (deltaSeconds > 0 && targetIdx === currentIndexRef.current && targetIdx < segments.length - 1) {
+        targetIdx += 1;
+      } else if (deltaSeconds < 0 && targetIdx === currentIndexRef.current && targetIdx > 0) {
+        targetIdx -= 1;
+      }
+
+      if (statoRef.current === 'playing' || statoRef.current === 'idle' || statoRef.current === 'ended') {
+        if (isSupported) {
+          if (tappa) onStopStartedRef.current?.(tappa.numero);
+          speakSegments(segments, targetIdx, velocitaRef.current);
+        }
+      } else {
+        currentIndexRef.current = targetIdx;
+        setActiveSegmentIndex(targetIdx);
+        setCharInSegment(0);
+      }
+    },
+    [isSupported, segments, speakSegments, tappa]
   );
 
   const setVelocita = useCallback(
@@ -324,6 +383,7 @@ export function useSpeechGuide(tappa: TappaGuida | null) {
     togglePlayPause,
     stop,
     jumpToSegment,
+    skipSeconds,
     setVelocita,
   };
 }

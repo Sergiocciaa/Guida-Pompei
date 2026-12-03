@@ -80,9 +80,60 @@ function splitExplanationAndCuriosity(body: string): {
   };
 }
 
+export function parseGuideJson(rawJson: string): TappaGuida[] {
+  const parsed = JSON.parse(rawJson) as unknown;
+  const arr = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { tappe?: unknown }).tappe)
+      ? (parsed as { tappe: unknown[] }).tappe
+      : null;
+
+  if (!arr) return [];
+
+  return arr
+    .map((item, idx): TappaGuida | null => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as Record<string, unknown>;
+      const titolo = String(obj.titolo || obj.title || '').trim();
+      const testo = String(
+        obj.testo_spiegazione || obj.spiegazione || obj.testo || obj.description || ''
+      ).trim();
+      if (!titolo || !testo) return null;
+
+      const rawNum = Number(obj.numero ?? obj.number ?? idx + 1);
+      const numero = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : idx + 1;
+      const regioStr = String(obj.regio || obj.regio_insula || obj.zona || 'Guida personalizzata').trim();
+
+      return {
+        numero,
+        numeroMappa: obj.numeroMappa ? String(obj.numeroMappa) : undefined,
+        titolo,
+        sottotitoloLat: obj.sottotitoloLat ? String(obj.sottotitoloLat) : undefined,
+        regio: regioStr,
+        regio_insula: obj.regio_insula ? String(obj.regio_insula) : undefined,
+        regioKey: detectRegioKey(regioStr),
+        zona: obj.zona ? String(obj.zona) : undefined,
+        testo_spiegazione: testo,
+        curiosita: obj.curiosita ? String(obj.curiosita).trim() : undefined,
+        dataScavo: obj.dataScavo ? String(obj.dataScavo).trim() : undefined,
+      };
+    })
+    .filter((t): t is TappaGuida => Boolean(t))
+    .sort((a, b) => a.numero - b.numero);
+}
+
 export function parseGuideText(rawInput: string): TappaGuida[] {
   const text = rawInput.replace(/\r\n/g, '\n').trim();
   if (!text) return [];
+
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      const fromJson = parseGuideJson(text);
+      if (fromJson.length > 0) return fromJson;
+    } catch {
+      // Fallback to text parser
+    }
+  }
 
   // Pattern 1: Explicit Markdown / Numbered sections across lines
   // Matches:
